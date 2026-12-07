@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Garbo Chess — Play Chess vs Calibrated Bots (400–1800+ Elo)</title>
+    <meta
+      name="description"
+      content="Play chess in your browser against calibrated bots from 400 to 1800+ Elo, with undo/redo move tree, live evaluation bar, tactical hints, clocks, and PGN/FEN tools."
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  </head>
+  <body data-theme="green">
+    <div id="app">
+      <!-- Top Header -->
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-logo" aria-hidden="true">♞</span>
+          <div>
+            <h1 class="brand-title">Garbo Chess</h1>
+            <span class="brand-sub">Web Engine · 400–1800+ Elo</span>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button id="btn-open-newgame" class="btn btn-primary" type="button" title="Start a new game (N)">
+            <span>＋ New Game</span>
+          </button>
+          <button id="btn-open-import" class="btn btn-ghost" type="button" title="Load FEN or PGN">
+            <span>📥 Load FEN/PGN</span>
+          </button>
+          <label class="theme-picker" title="Board Color Theme">
+            <span class="sr-only">Board Theme</span>
+            <select id="select-theme">
+              <option value="green">🟩 Tournament Green</option>
+              <option value="wood">🟫 Classic Maple</option>
+              <option value="ocean">🟦 Ocean Slate</option>
+              <option value="purple">🟪 Royal Amethyst</option>
+            </select>
+          </label>
+          <button id="btn-toggle-eval" class="btn btn-icon active" type="button" title="Toggle Evaluation Bar (E)">
+            📊
+          </button>
+          <button id="btn-toggle-legal" class="btn btn-icon active" type="button" title="Toggle Legal Move Dots">
+            🎯
+          </button>
+          <button id="btn-toggle-sound" class="btn btn-icon active" type="button" title="Toggle Sound Effects (M)">
+            🔊
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Workspace -->
+      <main class="workspace">
+        <!-- Left/Center Board Column -->
+        <section class="board-area" aria-label="Chessboard Area">
+          <!-- Opponent / Top Player Card -->
+          <div id="card-top" class="player-card">
+            <div class="player-info">
+              <div id="avatar-top" class="player-avatar">🐺</div>
+              <div class="player-meta">
+                <div class="player-name-row">
+                  <span id="name-top" class="player-name">Garbo Challenger</span>
+                  <span id="badge-top" class="elo-badge">1500</span>
+                  <span id="thinking-top" class="thinking-pill hidden">Thinking…</span>
+                </div>
+                <div id="captured-top" class="captured-strip"></div>
+              </div>
+            </div>
+            <div id="clock-top" class="chess-clock hidden">10:00</div>
+          </div>
+
+          <!-- Board + Eval Bar Row -->
+          <div class="board-stage">
+            <div id="eval-bar" class="eval-bar" title="Live Engine Evaluation">
+              <div id="eval-fill" class="eval-fill" style="height: 50%"></div>
+              <span id="eval-label" class="eval-label">0.0</span>
+            </div>
+            <div id="board-mount" class="board-mount"></div>
+          </div>
+
+          <!-- Bottom Player Card -->
+          <div id="card-bottom" class="player-card">
+            <div class="player-info">
+              <div id="avatar-bottom" class="player-avatar">👤</div>
+              <div class="player-meta">
+                <div class="player-name-row">
+                  <span id="name-bottom" class="player-name">You</span>
+                  <span id="badge-bottom" class="elo-badge subtle">Player</span>
+                  <span id="thinking-bottom" class="thinking-pill hidden">Thinking…</span>
+                </div>
+                <div id="captured-bottom" class="captured-strip"></div>
+              </div>
+            </div>
+            <div id="clock-bottom" class="chess-clock hidden">10:00</div>
+          </div>
+        </section>
+
+        <!-- Right Control Panel -->
+        <aside class="side-panel">
+          <!-- Status & Opening Card -->
+          <div class="panel-header">
+            <div class="mode-row">
+              <span id="status-text" class="status-text">White to move</span>
+              <button id="btn-change-bot" class="bot-chip" type="button" title="Change difficulty or start new game">
+                <span id="chip-bot-label">🐺 1500 Elo ▾</span>
+              </button>
+            </div>
+            <div id="opening-bar" class="opening-bar">Starting Position</div>
+            <div id="hint-banner" class="hint-banner hidden"></div>
+          </div>
+
+          <!-- Game Over Banner (shown when game finishes) -->
+          <div id="gameover-banner" class="gameover-banner hidden">
+            <div class="gameover-title" id="gameover-title">Checkmate!</div>
+            <div class="gameover-sub" id="gameover-sub">White wins by checkmate</div>
+            <div class="gameover-actions">
+              <button id="btn-rematch" class="btn btn-primary btn-sm" type="button">🔄 Rematch</button>
+              <button id="btn-gameover-new" class="btn btn-ghost btn-sm" type="button">⚙️ Change Bot</button>
+            </div>
+          </div>
+
+          <!-- Resume Bot Prompt (when user stepped to bot's turn in history) -->
+          <div id="resume-bot-banner" class="resume-banner hidden">
+            <span>Viewing history / Redo available</span>
+            <button id="btn-resume-here" class="btn btn-primary btn-xs" type="button">▶ Play Bot Here</button>
+          </div>
+
+          <!-- Move History Table -->
+          <div id="moves-scroll" class="moves-scroll" aria-label="Move History">
+            <div id="moves-empty" class="moves-empty">
+              Make a move on the board to begin!<br />
+              <small>Drag pieces, click squares, or right-click to draw tactical arrows.</small>
+            </div>
+            <div id="moves-list" class="moves-list"></div>
+          </div>
+
+          <!-- Timeline Scrubber + Undo/Redo -->
+          <div class="nav-controls">
+            <div class="scrub-row">
+              <button id="btn-first" class="btn btn-nav" type="button" title="First Position (↑)">⏮</button>
+              <button id="btn-prev" class="btn btn-nav" type="button" title="Previous Ply (←)">◀</button>
+              <button id="btn-next" class="btn btn-nav" type="button" title="Next Ply (→)">▶</button>
+              <button id="btn-last" class="btn btn-nav" type="button" title="Latest Position (↓)">⏭</button>
+            </div>
+            <div class="undo-redo-row">
+              <button id="btn-undo" class="btn btn-action" type="button" title="Undo Move (Ctrl+Z / Z)">
+                ↩ Undo
+              </button>
+              <button id="btn-redo" class="btn btn-action" type="button" title="Redo Move (Ctrl+Y / Y)">
+                ↪ Redo
+              </button>
+            </div>
+          </div>
+
+          <!-- Tactical & Utility Tools -->
+          <div class="tools-grid">
+            <button id="btn-hint" class="btn btn-tool" type="button" title="Show Engine Best Move Hint (H)">
+              💡 Hint
+            </button>
+            <button id="btn-flip" class="btn btn-tool" type="button" title="Flip Board (F)">
+              🔄 Flip
+            </button>
+            <button id="btn-resign" class="btn btn-tool btn-danger-soft" type="button" title="Resign Current Game">
+              🏳️ Resign
+            </button>
+            <button id="btn-copy-pgn" class="btn btn-tool" type="button" title="Copy PGN to Clipboard">
+              📋 PGN
+            </button>
+            <button id="btn-copy-fen" class="btn btn-tool" type="button" title="Copy Current FEN to Clipboard">
+              🔗 FEN
+            </button>
+          </div>
+
+          <div class="shortcuts-note">
+            Shortcuts: <kbd>Z</kbd> Undo · <kbd>Y</kbd> Redo · <kbd>←</kbd><kbd>→</kbd> Browse · <kbd>H</kbd> Hint · <kbd>F</kbd> Flip
+          </div>
+        </aside>
+      </main>
+
+      <!-- New Game / Bot Selection Modal -->
+      <div id="modal-newgame" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-newgame-title">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h2 id="modal-newgame-title">New Chess Game</h2>
+            <button id="btn-close-newgame" class="modal-close" type="button" aria-label="Close">✕</button>
+          </div>
+
+          <div class="modal-body">
+            <div class="form-group">
+              <label class="form-label">Game Mode</label>
+              <div class="segmented" id="mode-selector">
+                <button type="button" class="seg-btn active" data-mode="bot">🤖 Play vs Bot</button>
+                <button type="button" class="seg-btn" data-mode="local">👥 Pass &amp; Play (2P)</button>
+              </div>
+            </div>
+
+            <div id="bot-config-section">
+              <div class="form-group">
+                <label class="form-label">Select Bot Difficulty (Chess.com Calibrated Elo)</label>
+                <div id="bot-grid" class="bot-grid"></div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Play As</label>
+                <div class="segmented" id="color-selector">
+                  <button type="button" class="seg-btn active" data-color="w">⬜ White</button>
+                  <button type="button" class="seg-btn" data-color="random">🎲 Random</button>
+                  <button type="button" class="seg-btn" data-color="b">⬛ Black</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Time Control</label>
+              <div class="time-grid" id="time-selector">
+                <button type="button" class="time-btn active" data-time="0|0">∞ Unlimited</button>
+                <button type="button" class="time-btn" data-time="60|0">⚡ 1 min</button>
+                <button type="button" class="time-btn" data-time="180|0">⚡ 3 min</button>
+                <button type="button" class="time-btn" data-time="180|2">⚡ 3 | 2</button>
+                <button type="button" class="time-btn" data-time="300|0">⏱️ 5 min</button>
+                <button type="button" class="time-btn" data-time="600|0">⏱️ 10 min</button>
+                <button type="button" class="time-btn" data-time="900|10">🕰️ 15 | 10</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button id="btn-cancel-newgame" class="btn btn-ghost" type="button">Cancel</button>
+            <button id="btn-start-game" class="btn btn-primary btn-lg" type="button">▶ Start Game</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Load FEN / PGN Modal -->
+      <div id="modal-import" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-import-title">
+        <div class="modal-card modal-sm">
+          <div class="modal-header">
+            <h2 id="modal-import-title">Load Position (FEN or PGN)</h2>
+            <button id="btn-close-import" class="modal-close" type="button" aria-label="Close">✕</button>
+          </div>
+          <div class="modal-body">
+            <p class="modal-help">Paste a FEN string or full PGN game below to continue playing or analyzing against the bot.</p>
+            <textarea
+              id="textarea-import"
+              rows="5"
+              placeholder="e.g. r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
+            ></textarea>
+            <div id="import-error" class="form-error hidden">Invalid FEN or PGN format.</div>
+          </div>
+          <div class="modal-footer">
+            <button id="btn-reset-startfen" class="btn btn-ghost" type="button">Standard Start</button>
+            <button id="btn-apply-import" class="btn btn-primary" type="button">Load Position</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Toast Notification -->
+      <div id="toast" class="toast hidden">Copied to clipboard!</div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
